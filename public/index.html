@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Voice Pipeline</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #0a0a0f;
+      --bg-card: #12121a;
+      --bg-input: #1a1a24;
+      --accent: #00d4aa;
+      --accent-dim: #00d4aa33;
+      --text: #e8e8e8;
+      --text-dim: #888;
+      --border: #2a2a3a;
+      --error: #ff5555;
+      --success: #00d4aa;
+      --blue: #4a9eff;
+      --purple: #a855f7;
+      --orange: #ff9500;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Space Grotesk', sans-serif;
+      background: var(--bg-dark);
+      color: var(--text);
+      min-height: 100vh;
+      background-image: 
+        radial-gradient(ellipse at 20% 0%, rgba(0, 212, 170, 0.08) 0%, transparent 50%),
+        radial-gradient(ellipse at 80% 100%, rgba(0, 212, 170, 0.05) 0%, transparent 50%);
+    }
+
+    .container { max-width: 900px; margin: 0 auto; padding: 40px 20px; }
+
+    header { text-align: center; margin-bottom: 32px; }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+      background: linear-gradient(135deg, var(--accent), #00ff88);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .subtitle { color: var(--text-dim); font-size: 0.95rem; }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+      background: var(--bg-card);
+      padding: 8px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .tab {
+      flex: 1;
+      padding: 14px 16px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-dim);
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .tab:hover { background: var(--bg-input); color: var(--text); }
+
+    .tab.active {
+      background: var(--accent);
+      color: var(--bg-dark);
+    }
+
+    .tab.active.chat { background: var(--blue); }
+    .tab.active.explain { background: var(--purple); }
+    .tab.active.rewrite { background: var(--orange); }
+    .tab.active.stream { background: linear-gradient(135deg, #ff6b6b, #ffa500); }
+
+    .btn-stream { 
+      background: linear-gradient(135deg, #ff6b6b, #ffa500); 
+      color: white; 
+    }
+    .btn-stream:hover { 
+      background: linear-gradient(135deg, #ff8080, #ffb833); 
+    }
+
+    .sentence-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      background: var(--bg-input);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      font-size: 0.9rem;
+    }
+
+    .sentence-item.playing {
+      border: 1px solid var(--accent);
+      background: var(--accent-dim);
+    }
+
+    .sentence-item.done {
+      opacity: 0.6;
+    }
+
+    .sentence-status {
+      font-size: 1.2rem;
+      width: 24px;
+      text-align: center;
+    }
+
+    .sentence-text {
+      flex: 1;
+    }
+
+    .sentence-time {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--text-dim);
+    }
+
+    .speed-btn {
+      padding: 12px 8px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg-input);
+      color: var(--text-dim);
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .speed-btn:hover {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .speed-btn.active {
+      background: var(--accent);
+      color: var(--bg-dark);
+      border-color: var(--accent);
+    }
+
+    .speed-btn.active[id="speedPar"] {
+      background: var(--blue);
+    }
+
+    .speed-btn.active[id="speedReal"] {
+      background: linear-gradient(135deg, #ff6b6b, #ffa500);
+    }
+
+    .tab-icon { font-size: 1.2rem; }
+    .tab-label { font-size: 0.75rem; }
+
+    /* Panels */
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .card-title {
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .pipeline-desc {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      background: var(--bg-input);
+      padding: 8px 12px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+    }
+
+    .pipeline-desc .arrow { color: var(--accent); }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+
+    input, textarea {
+      width: 100%;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.9rem;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 16px;
+      color: var(--text);
+      transition: border-color 0.2s;
+    }
+
+    input:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    textarea { min-height: 150px; resize: vertical; line-height: 1.5; }
+    textarea.short { min-height: 80px; }
+
+    .btn {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1rem;
+      font-weight: 600;
+      padding: 14px 28px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      margin-top: 16px;
+    }
+
+    .btn:hover { transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .btn-chat { background: var(--blue); color: white; }
+    .btn-chat:hover { background: #5aadff; }
+
+    .btn-explain { background: var(--purple); color: white; }
+    .btn-explain:hover { background: #b96bff; }
+
+    .btn-rewrite { background: var(--orange); color: var(--bg-dark); }
+    .btn-rewrite:hover { background: #ffaa33; }
+
+    .status {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      padding: 16px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      font-size: 0.9rem;
+    }
+
+    .status.loading {
+      display: flex;
+      background: var(--accent-dim);
+      border: 1px solid var(--accent);
+    }
+
+    .status.error {
+      display: flex;
+      background: rgba(255, 85, 85, 0.1);
+      border: 1px solid var(--error);
+      color: var(--error);
+    }
+
+    .status.success {
+      display: flex;
+      background: var(--accent-dim);
+      border: 1px solid var(--success);
+    }
+
+    .spinner {
+      width: 20px;
+      height: 20px;
+      border: 2px solid transparent;
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .result { display: none; }
+    .result.show { display: block; }
+
+    .result-text {
+      background: var(--bg-input);
+      border-radius: 8px;
+      padding: 16px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      font-size: 0.9rem;
+    }
+
+    .audio-player {
+      background: var(--bg-input);
+      border-radius: 8px;
+      padding: 20px;
+      text-align: center;
+    }
+
+    audio { width: 100%; margin-top: 12px; }
+
+    .meta-info {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+
+    .meta-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      padding: 4px 10px;
+      background: var(--bg-input);
+      border-radius: 4px;
+      color: var(--text-dim);
+    }
+
+    .meta-tag .value { color: var(--accent); }
+
+    @media (max-width: 600px) {
+      .tabs { flex-direction: column; }
+      .tab { flex-direction: row; justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🎙️ Voice Pipeline</h1>
+      <p class="subtitle">Test your text-to-speech pipeline</p>
+    </header>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab stream active" onclick="switchTab('stream')">
+        <span class="tab-icon">🔥</span>
+        <span class="tab-label">Streaming</span>
+      </button>
+      <button class="tab chat" onclick="switchTab('chat')">
+        <span class="tab-icon">💬</span>
+        <span class="tab-label">Chat</span>
+      </button>
+      <button class="tab explain" onclick="switchTab('explain')">
+        <span class="tab-icon">📖</span>
+        <span class="tab-label">Explain</span>
+      </button>
+      <button class="tab rewrite" onclick="switchTab('rewrite')">
+        <span class="tab-icon">✏️</span>
+        <span class="tab-label">Rewrite</span>
+      </button>
+    </div>
+
+    <!-- Panel 0: Streaming Mode -->
+    <div class="panel active" id="panel-stream">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">🔥 Streaming Mode</span>
+        </div>
+        
+        <!-- Speed Mode Selection -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 16px;">
+          <button class="speed-btn active" id="speedSeq" onclick="setSpeedMode('sequential')">
+            <span>🐢</span>
+            <span>Sequential</span>
+          </button>
+          <button class="speed-btn" id="speedPar" onclick="setSpeedMode('parallel')">
+            <span>🚀</span>
+            <span>Parallel TTS</span>
+          </button>
+          <button class="speed-btn" id="speedReal" onclick="setSpeedMode('realtime')">
+            <span>⚡</span>
+            <span>Realtime</span>
+          </button>
+        </div>
+
+        <div class="pipeline-desc" id="pipelineDesc">
+          Text <span class="arrow">→</span> GPT <span class="arrow">→</span> Split <span class="arrow">→</span> TTS (one by one) <span class="arrow">→</span> Play
+        </div>
+        
+        <div style="margin-bottom: 16px;">
+          <label>Processing Mode</label>
+          <select id="streamMode" style="width: 100%; padding: 12px; background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: inherit;">
+            <option value="chat">💬 Chat - GPT replies then streams</option>
+            <option value="explain">📖 Explain - Simplify then stream</option>
+            <option value="rewrite">✏️ Rewrite - Convert then stream</option>
+          </select>
+        </div>
+
+        <label for="streamInput">Input Text</label>
+        <textarea id="streamInput">This contract is a dummy insurance contract for testing purposes. Its main goal is to provide a simplified insurance mechanism where users can create and purchase policies. These policies are designed to be triggered based on external price feeds from Chainlink. Chainlink Automation is used to check conditions and perform payouts automatically. One important risk is the Oracle Dependency, which means the contract heavily relies on Chainlink Price Feeds. If an incorrect price feed address is used, it could lead to unintended payouts.</textarea>
+        <button class="btn btn-stream" id="streamBtn" onclick="runStream()">
+          <span>🔥</span>
+          <span>Stream & Play</span>
+        </button>
+      </div>
+
+      <!-- Streaming Progress -->
+      <div class="card" id="streamProgress" style="display: none;">
+        <div class="card-header">
+          <span class="card-title">📊 Streaming Progress</span>
+        </div>
+        <div id="sentenceList"></div>
+      </div>
+    </div>
+
+    <!-- Panel 1: Chat Mode -->
+    <div class="panel" id="panel-chat">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">💬 Chat Mode</span>
+        </div>
+        <div class="pipeline-desc">
+          Message <span class="arrow">→</span> GPT Reply <span class="arrow">→</span> TTS <span class="arrow">→</span> Play
+        </div>
+        <label for="chatInput">Your message</label>
+        <textarea id="chatInput" class="short" placeholder="Ask me anything...">What is blockchain and why is it useful?</textarea>
+        <button class="btn btn-chat" id="chatBtn" onclick="runChat()">
+          <span>💬</span>
+          <span>Send & Speak</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Panel 2: Explain Mode -->
+    <div class="panel" id="panel-explain">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">📖 Explain Mode</span>
+        </div>
+        <div class="pipeline-desc">
+          Long Text <span class="arrow">→</span> GPT Explanation <span class="arrow">→</span> TTS <span class="arrow">→</span> Play
+        </div>
+        <label for="explainInput">Paste long/complex text to explain</label>
+        <textarea id="explainInput">This contract is a **dummy insurance contract for testing purposes**. Its main goal is to provide a simplified insurance mechanism where users can create and purchase policies. These policies are designed to be triggered based on external price feeds (from Chainlink) and Chainlink Automation (Keepers) are used to check conditions and perform payouts.
+
+**Here's what it does:**
+
+*   **Create Insurance:** Anyone can define new insurance products with specific trigger conditions, payout amounts, and expiration dates.
+*   **Purchase Insurance:** Users can buy an existing insurance policy by paying a premium.
+*   **Trigger Payouts:** Chainlink Automation monitors external price data. If the conditions for an insurance policy are met, the contract can be triggered for a payout.
+
+**Key Risks:**
+
+*   ⚠️ **Oracle Dependency Risk:** The contract heavily relies on Chainlink Price Feeds. If an incorrect or malicious price feed address is used, it could lead to unintended payouts.
+*   ⚡ **Uncurated Insurance Products:** Anyone can create an insurance product, which could lead to poorly configured or misleading offerings.</textarea>
+        <button class="btn btn-explain" id="explainBtn" onclick="runExplain()">
+          <span>📖</span>
+          <span>Explain & Speak</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Panel 3: Rewrite Mode -->
+    <div class="panel" id="panel-rewrite">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">✏️ Rewrite Mode</span>
+        </div>
+        <div class="pipeline-desc">
+          Text <span class="arrow">→</span> Rewrite to Speech <span class="arrow">→</span> TTS <span class="arrow">→</span> Play
+        </div>
+        <label for="rewriteInput">Text to rewrite for speech</label>
+        <textarea id="rewriteInput">The ERC-20 token standard defines a common list of rules for Ethereum tokens to follow within the larger Ethereum ecosystem. It allows developers to create smart contracts-enabled tokens that can be used with other products and services. It is also an essential standard for creating Initial Coin Offerings (ICOs) and other token-based crowdfunding mechanisms.</textarea>
+        <button class="btn btn-rewrite" id="rewriteBtn" onclick="runRewrite()">
+          <span>✏️</span>
+          <span>Rewrite & Speak</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Status -->
+    <div class="status" id="status">
+      <div class="spinner"></div>
+      <span id="statusText">Processing...</span>
+    </div>
+
+    <!-- Result -->
+    <div class="result" id="result">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">🔊 Audio Output</span>
+        </div>
+        <div class="audio-player">
+          <audio id="audioPlayer" controls></audio>
+        </div>
+        <div class="meta-info" id="metaInfo"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">📝 Generated Script</span>
+        </div>
+        <div class="result-text" id="scriptText"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">📄 Original Input</span>
+        </div>
+        <div class="result-text" id="originalText" style="max-height: 200px; overflow-y: auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Audio queue for streaming
+    let audioQueue = [];
+    let isPlaying = false;
+    let currentAudio = null;
+    let speedMode = 'sequential'; // 'sequential', 'parallel', 'realtime'
+
+    // Speed mode selection
+    function setSpeedMode(mode) {
+      speedMode = mode;
+      document.querySelectorAll('.speed-btn').forEach(btn => btn.classList.remove('active'));
+      document.getElementById(`speed${mode.charAt(0).toUpperCase() + mode.slice(1, 3)}`).classList.add('active');
+      
+      // Update pipeline description
+      const desc = document.getElementById('pipelineDesc');
+      if (mode === 'sequential') {
+        desc.innerHTML = 'Text <span class="arrow">→</span> GPT <span class="arrow">→</span> Split <span class="arrow">→</span> TTS (one by one) <span class="arrow">→</span> Play';
+      } else if (mode === 'parallel') {
+        desc.innerHTML = '🚀 Text <span class="arrow">→</span> GPT <span class="arrow">→</span> Split <span class="arrow">→</span> TTS (ALL at once) <span class="arrow">→</span> Play';
+      } else {
+        desc.innerHTML = '⚡ GPT Streaming <span class="arrow">→</span> Detect sentence <span class="arrow">→</span> TTS immediately <span class="arrow">→</span> Play';
+      }
+    }
+
+    // Tab switching
+    function switchTab(tab) {
+      // Update tabs
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelector(`.tab.${tab}`).classList.add('active');
+      
+      // Update panels
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.getElementById(`panel-${tab}`).classList.add('active');
+      
+      // Hide results
+      document.getElementById('result').classList.remove('show');
+      document.getElementById('status').className = 'status';
+      document.getElementById('streamProgress').style.display = 'none';
+    }
+
+    // 🔥 Streaming Mode
+    async function runStream() {
+      const btn = document.getElementById('streamBtn');
+      const status = document.getElementById('status');
+      const statusText = document.getElementById('statusText');
+      const progress = document.getElementById('streamProgress');
+      const sentenceList = document.getElementById('sentenceList');
+      const result = document.getElementById('result');
+
+      const text = document.getElementById('streamInput').value;
+      const mode = document.getElementById('streamMode').value;
+
+      // Reset
+      btn.disabled = true;
+      audioQueue = [];
+      isPlaying = false;
+      sentenceList.innerHTML = '';
+      progress.style.display = 'block';
+      result.classList.remove('show');
+      status.className = 'status loading';
+      
+      const modeLabel = speedMode === 'realtime' ? '⚡ Realtime' : speedMode === 'parallel' ? '🚀 Parallel' : '🐢 Sequential';
+      statusText.textContent = `${modeLabel} - Processing (${mode})...`;
+
+      // Choose endpoint based on speed mode
+      const endpoint = speedMode === 'realtime' ? '/api/stream-realtime' : '/api/stream';
+      const parallel = speedMode === 'parallel';
+
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, mode, parallel })
+        });
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n\n');
+          buffer = lines.pop(); // Keep incomplete line in buffer
+
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              const data = JSON.parse(line.slice(6));
+              handleStreamData(data, statusText);
+            }
+          }
+        }
+
+        status.className = 'status success';
+        
+      } catch (error) {
+        status.className = 'status error';
+        statusText.textContent = `❌ Error: ${error.message}`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function handleStreamData(data, statusText) {
+      const sentenceList = document.getElementById('sentenceList');
+
+      if (data.type === 'script') {
+        // Show full script
+        document.getElementById('scriptText').textContent = data.text;
+        document.getElementById('originalText').textContent = document.getElementById('streamInput').value;
+        statusText.textContent = '🔄 Generating audio for each sentence...';
+      }
+      
+      else if (data.type === 'audio') {
+        // Add sentence to list
+        const item = document.createElement('div');
+        item.className = 'sentence-item';
+        item.id = `sentence-${data.index}`;
+        item.innerHTML = `
+          <span class="sentence-status">⏳</span>
+          <span class="sentence-text">${data.sentence}</span>
+          <span class="sentence-time">${data.ttsTime}ms</span>
+        `;
+        sentenceList.appendChild(item);
+
+        // Add to audio queue
+        const audioBlob = base64ToBlob(data.audio, 'audio/mpeg');
+        const audioUrl = URL.createObjectURL(audioBlob);
+        audioQueue.push({ index: data.index, url: audioUrl });
+
+        statusText.textContent = `🎤 Sentence ${data.index + 1}/${data.total} ready`;
+
+        // Start playing if not already
+        if (!isPlaying) {
+          playNextInQueue();
+        }
+      }
+      
+      else if (data.type === 'done') {
+        statusText.textContent = `✅ Complete! Total: ${data.totalTime}ms`;
+        document.getElementById('metaInfo').innerHTML = `
+          <span class="meta-tag">Mode: <span class="value">Streaming</span></span>
+          <span class="meta-tag">Total: <span class="value">${data.totalTime}ms</span></span>
+        `;
+        document.getElementById('result').classList.add('show');
+      }
+      
+      else if (data.type === 'error') {
+        statusText.textContent = `❌ Error: ${data.message}`;
+      }
+    }
+
+    function playNextInQueue() {
+      if (audioQueue.length === 0) {
+        isPlaying = false;
+        return;
+      }
+
+      isPlaying = true;
+      const { index, url } = audioQueue.shift();
+
+      // Update UI
+      document.querySelectorAll('.sentence-item').forEach(el => {
+        el.classList.remove('playing');
+      });
+      const item = document.getElementById(`sentence-${index}`);
+      if (item) {
+        item.classList.add('playing');
+        item.querySelector('.sentence-status').textContent = '🔊';
+      }
+
+      // Play audio
+      currentAudio = new Audio(url);
+      currentAudio.onended = () => {
+        // Mark as done
+        if (item) {
+          item.classList.remove('playing');
+          item.classList.add('done');
+          item.querySelector('.sentence-status').textContent = '✅';
+        }
+        // Play next
+        playNextInQueue();
+      };
+      currentAudio.play();
+    }
+
+    // Mode 1: Chat
+    async function runChat() {
+      const message = document.getElementById('chatInput').value;
+      await runPipeline('/api/chat', { message }, 'chatBtn', 'Chat');
+    }
+
+    // Mode 2: Explain
+    async function runExplain() {
+      const text = document.getElementById('explainInput').value;
+      await runPipeline('/api/explain', { text }, 'explainBtn', 'Explain');
+    }
+
+    // Mode 3: Rewrite
+    async function runRewrite() {
+      const text = document.getElementById('rewriteInput').value;
+      await runPipeline('/api/tts', { text, skipRewrite: false }, 'rewriteBtn', 'Rewrite');
+    }
+
+    // Generic pipeline runner
+    async function runPipeline(endpoint, body, btnId, mode) {
+      const btn = document.getElementById(btnId);
+      const status = document.getElementById('status');
+      const statusText = document.getElementById('statusText');
+      const result = document.getElementById('result');
+
+      btn.disabled = true;
+      status.className = 'status loading';
+      statusText.textContent = `⚙️ Processing (${mode} → TTS)...`;
+      result.classList.remove('show');
+
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+
+        const data = await response.json();
+
+        if (!data.success) {
+          throw new Error(data.error);
+        }
+
+        status.className = 'status success';
+        statusText.textContent = '✅ Complete!';
+
+        document.getElementById('scriptText').textContent = data.script;
+        document.getElementById('originalText').textContent = data.originalMessage;
+        
+        document.getElementById('metaInfo').innerHTML = `
+          <span class="meta-tag">Mode: <span class="value">${mode}</span></span>
+        `;
+
+        const audioPlayer = document.getElementById('audioPlayer');
+        const audioBlob = base64ToBlob(data.audio, 'audio/mpeg');
+        audioPlayer.src = URL.createObjectURL(audioBlob);
+        
+        result.classList.add('show');
+
+        setTimeout(() => {
+          audioPlayer.play();
+          status.className = 'status';
+        }, 300);
+
+      } catch (error) {
+        status.className = 'status error';
+        statusText.textContent = `❌ Error: ${error.message}`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function base64ToBlob(base64, mimeType) {
+      const byteCharacters = atob(base64);
+      const byteNumbers = new Array(byteCharacters.length);
+      for (let i = 0; i < byteCharacters.length; i++) {
+        byteNumbers[i] = byteCharacters.charCodeAt(i);
+      }
+      const byteArray = new Uint8Array(byteNumbers);
+      return new Blob([byteArray], { type: mimeType });
+    }
+  </script>
+</body>
+</html>
